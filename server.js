@@ -9,6 +9,16 @@ const PORT = Number(process.env.PORT || 3000);
 app.use(express.json({ limit: '10kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
+// 방명록용 AppSync 설정을 브라우저에 전달 (키는 .env 에만 두고 깃에는 올리지 않음)
+app.get('/config.js', (req, res) => {
+  const config = {
+    endpoint: process.env.APPSYNC_ENDPOINT || '',
+    apiKey: process.env.APPSYNC_API_KEY || '',
+  };
+  res.type('application/javascript');
+  res.send(`window.APPSYNC_CONFIG = ${JSON.stringify(config)};`);
+});
+
 // 헬스 체크 (EC2/로드밸런서 확인용) — DB 연결까지 확인
 app.get('/health', async (req, res) => {
   try {

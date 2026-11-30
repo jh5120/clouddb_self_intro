@@ -6,15 +6,31 @@ AWS 위에서 동작하는 원페이지 자기소개 웹앱입니다.
 ## 아키텍처
 
 ```
-브라우저 ──HTTP──▶ EC2 (Node.js / Express) ──5432──▶ RDS (PostgreSQL)
-                    └ public/ 정적 페이지 서빙       └ guestbook 테이블
+브라우저 ──HTTP──▶ EC2 (Node.js / Express) ── public/ 정적 페이지 서빙
+   │
+   └──GraphQL (API 키)──▶ AWS AppSync ──IAM 역할(최소 권한)──▶ DynamoDB (Guestbook 테이블)
 ```
 
 | 구분 | 사용 기술 |
 |---|---|
-| 서버 | Node.js 18+, Express |
-| DB | Amazon RDS for PostgreSQL (`pg` 커넥션 풀) |
+| 서버 | Node.js 18+, Express (정적 페이지 + `/config.js`) |
+| 방명록 API | AWS AppSync GraphQL API (API 키 인증, APPSYNC_JS 리졸버) |
+| 방명록 DB | Amazon DynamoDB `Guestbook` (파티션 키 `pk`, 정렬 키 `createdAt`) |
+| 권한 | AppSync 서비스 역할 — `dynamodb:PutItem`, `dynamodb:Query` 만 `Guestbook` 테이블에 허용 |
 | 호스팅 | Amazon EC2 (Amazon Linux 2023) |
+
+> 1·2주차에는 방명록을 RDS PostgreSQL(`/api/guestbook`)로 구현했고, 3주차에 AppSync + DynamoDB로 전환했습니다. RDS 코드(`db.js`, `schema.sql`, `/api/guestbook`)는 이전 버전 기록으로 남겨 두었습니다.
+
+### GraphQL 스키마
+
+```graphql
+type Guestbook { pk: String! createdAt: String! name: String! message: String! }
+type Query    { listGuestbook(limit: Int): [Guestbook] }
+type Mutation { addGuestbook(name: String!, message: String!): Guestbook }
+```
+
+- `addGuestbook` → DynamoDB `PutItem` (`pk = "GUESTBOOK"`, `createdAt = 현재시각#랜덤ID`)
+- `listGuestbook` → DynamoDB `Query` (`pk = "GUESTBOOK"`, 최신순)
 
 ## 폴더 구조
 
@@ -39,7 +55,7 @@ AWS 위에서 동작하는 원페이지 자기소개 웹앱입니다.
 
 ```bash
 npm install
-cp .env.example .env     # DB 접속 정보 입력
+cp .env.example .env     # DB 접속 정보 + APPSYNC_ENDPOINT / APPSYNC_API_KEY 입력
 npm run db:init          # DB·테이블 생성
 npm start                # http://localhost:3000
 ```
